@@ -1,0 +1,205 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  username      String    @unique
+  email         String    @unique
+  passwordHash  String
+  role          String
+  name          String
+  createdAt     DateTime  @default(now())
+  tasks         Task[]
+  approvals     Approval[]
+  reviewedRecords HardeningRecord[]
+  acknowledgedAlerts Alert[]
+
+  @@map("users")
+}
+
+model Task {
+  id              String    @id @default(uuid())
+  name            String
+  description     String?
+  status          String    @default("pending_submission")
+  createdById     String
+  createdBy       User      @relation(fields: [createdById], references: [id])
+  targetErrorRate Float     @default(0.001)
+  currentErrorRate Float?
+  iterations      Int       @default(0)
+  currentIteration Int      @default(0)
+  radiationParams String?
+  layoutFilePath  String?
+  modelFilePath   String?
+  deviceInfo      String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deviceLayers    DeviceLayer[]
+  sensitiveNodes  SensitiveNode[]
+  simulationRuns  SimulationRun[]
+  hardeningRecords HardeningRecord[]
+  statusHistory   StatusHistory[]
+  alerts          Alert[]
+  approvals       Approval[]
+
+  @@map("tasks")
+}
+
+model DeviceLayer {
+  id          String  @id @default(uuid())
+  taskId      String
+  task        Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  name        String
+  material    String
+  thickness   Float
+  geometry    String?
+  orderIndex  Int
+
+  @@map("device_layers")
+}
+
+model SensitiveNode {
+  id              String  @id @default(uuid())
+  taskId          String
+  task            Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  name            String
+  positionX       Float
+  positionY       Float
+  positionZ       Float
+  thresholdCharge Float
+  alerts          Alert[]
+
+  @@map("sensitive_nodes")
+}
+
+model SimulationRun {
+  id             String   @id @default(uuid())
+  taskId         String
+  task           Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  iteration      Int
+  status         String   @default("pending")
+  particleCount  Int      @default(0)
+  duration       Float?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  particleTracks ParticleTrack[]
+  depositions    EnergyDeposition[]
+
+  @@map("simulation_runs")
+}
+
+model ParticleTrack {
+  id             String   @id @default(uuid())
+  simulationRunId String
+  simulationRun  SimulationRun @relation(fields: [simulationRunId], references: [id], onDelete: Cascade)
+  particleType   String
+  initialEnergy  Float
+  positions      String
+  energyLoss     String
+  depositions    EnergyDeposition[]
+
+  @@map("particle_tracks")
+}
+
+model EnergyDeposition {
+  id              String   @id @default(uuid())
+  simulationRunId String
+  simulationRun   SimulationRun @relation(fields: [simulationRunId], references: [id], onDelete: Cascade)
+  positionX       Float
+  positionY       Float
+  positionZ       Float
+  energy          Float
+  particleTrackId String?
+  particleTrack   ParticleTrack? @relation(fields: [particleTrackId], references: [id], onDelete: SetNull)
+
+  @@map("energy_depositions")
+}
+
+model HardeningRecord {
+  id              String   @id @default(uuid())
+  taskId          String
+  task            Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  iteration       Int
+  errorRateBefore Float
+  errorRateAfter  Float
+  reviewedById    String?
+  reviewedBy      User?    @relation(fields: [reviewedById], references: [id])
+  measures        HardeningMeasure[]
+  createdAt       DateTime @default(now())
+
+  @@map("hardening_records")
+}
+
+model HardeningMeasure {
+  id                String          @id @default(uuid())
+  hardeningRecordId String
+  hardeningRecord   HardeningRecord @relation(fields: [hardeningRecordId], references: [id], onDelete: Cascade)
+  type              String
+  parameters        String
+  description       String?
+
+  @@map("hardening_measures")
+}
+
+model StatusHistory {
+  id         String   @id @default(uuid())
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  status     String
+  operatorId String?
+  remark     String?
+  timestamp  DateTime @default(now())
+
+  @@map("status_history")
+}
+
+model Alert {
+  id              String   @id @default(uuid())
+  taskId          String
+  task            Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  nodeId          String
+  node            SensitiveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  level           String
+  message         String
+  timestamp       DateTime @default(now())
+  acknowledged    Boolean  @default(false)
+  acknowledgedById String?
+  acknowledgedBy  User?    @relation(fields: [acknowledgedById], references: [id])
+
+  @@map("alerts")
+}
+
+model Approval {
+  id          String   @id @default(uuid())
+  taskId      String
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  level       Int
+  approverId  String
+  approver    User     @relation(fields: [approverId], references: [id])
+  status      String   @default("pending")
+  comments    String?
+  timestamp   DateTime @default(now())
+
+  @@map("approvals")
+}
+
+model Recommendation {
+  id                String  @id @default(uuid())
+  deviceType        String
+  radiationSource   String
+  hardeningMeasures String
+  estimatedErrorRate Float
+  confidence        Float
+  usageCount        Int     @default(0)
+  createdAt         DateTime @default(now())
+
+  @@map("recommendations")
+}
+

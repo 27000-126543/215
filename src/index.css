@@ -1,0 +1,117 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: 'Inter', system-ui, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color-scheme: dark;
+  color: #E2E8F0;
+  background-color: #050A14;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #050A14 0%, #0A1628 50%, #0F1E3A 100%);
+  background-attachment: fixed;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-image: 
+    radial-gradient(circle at 20% 80%, rgba(6, 182, 212, 0.05) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, rgba(30, 64, 175, 0.08) 0%, transparent 50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-panel-bg/80 backdrop-blur-md border border-panel-border rounded-lg;
+  }
+  
+  .glow-border {
+    @apply border border-tech-cyan/30 shadow-lg shadow-tech-cyan/10;
+  }
+  
+  .glow-text {
+    text-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+  }
+  
+  .btn-primary {
+    @apply bg-space-600 hover:bg-space-500 text-white px-4 py-2 rounded-md transition-all duration-300 hover:shadow-lg hover:shadow-space-600/30;
+  }
+  
+  .btn-secondary {
+    @apply bg-panel-bg border border-panel-border hover:border-tech-cyan/50 text-gray-200 px-4 py-2 rounded-md transition-all duration-300;
+  }
+  
+  .btn-danger {
+    @apply bg-tech-red/80 hover:bg-tech-red text-white px-4 py-2 rounded-md transition-all duration-300;
+  }
+  
+  .btn-success {
+    @apply bg-tech-green/80 hover:bg-tech-green text-white px-4 py-2 rounded-md transition-all duration-300;
+  }
+  
+  .input-field {
+    @apply bg-panel-bg border border-panel-border rounded-md px-3 py-2 text-gray-200 focus:outline-none focus:border-tech-cyan/50 focus:ring-1 focus:ring-tech-cyan/30 transition-all;
+  }
+  
+  .status-badge {
+    @apply px-2 py-1 rounded text-xs font-medium;
+  }
+  
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #1E293B transparent;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #1E293B;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
+}
+
+@keyframes particle-float {
+  0%, 100% {
+    transform: translateY(0) translateX(0);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(-20px) translateX(10px);
+    opacity: 0.8;
+  }
+}
