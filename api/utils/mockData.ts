@@ -9,26 +9,137 @@ import {
   SensitiveNode,
   ParticleTrack,
   EnergyDeposition,
-  Alert
+  Alert,
+  RadiationParams,
+  DeviceInfo
 } from '../../shared';
+
+const PHYSICAL_CONSTANTS = {
+  electronDensity: {
+    'Silicon': 7e23,
+    'Silicon Dioxide': 2.2e23,
+    'Aluminum': 1.8e24,
+    'Copper': 8.5e23,
+    'Polysilicon': 7e23
+  },
+  meanExcitationPotential: {
+    'Silicon': 173,
+    'Silicon Dioxide': 144,
+    'Aluminum': 166,
+    'Copper': 322,
+    'Polysilicon': 173
+  },
+  radiationLength: {
+    'Silicon': 9.37,
+    'Silicon Dioxide': 12.3,
+    'Aluminum': 8.9,
+    'Copper': 1.43,
+    'Polysilicon': 9.37
+  },
+  particleMass: {
+    [ParticleType.PROTON]: 938.27,
+    [ParticleType.NEUTRON]: 939.57,
+    [ParticleType.ALPHA]: 3727.38,
+    [ParticleType.HEAVY_ION]: 22300,
+    [ParticleType.ELECTRON]: 0.511,
+    [ParticleType.GAMMA]: 0
+  },
+  particleCharge: {
+    [ParticleType.PROTON]: 1,
+    [ParticleType.NEUTRON]: 0,
+    [ParticleType.ALPHA]: 2,
+    [ParticleType.HEAVY_ION]: 10,
+    [ParticleType.ELECTRON]: -1,
+    [ParticleType.GAMMA]: 0
+  }
+};
+
+function betheBlochStoppingPower(
+  particleType: ParticleType,
+  kineticEnergy: number,
+  material: string
+): number {
+  const m0 = PHYSICAL_CONSTANTS.particleMass[particleType];
+  const z = Math.abs(PHYSICAL_CONSTANTS.particleCharge[particleType]);
+  const Z = PHYSICAL_CONSTANTS.electronDensity[material] || 7e23;
+  const I = PHYSICAL_CONSTANTS.meanExcitationPotential[material] || 173;
+  
+  if (kineticEnergy <= 0 || z === 0) return 0;
+  
+  const gamma = 1 + kineticEnergy / m0;
+  const beta = Math.sqrt(1 - 1 / (gamma * gamma));
+  const beta2 = beta * beta;
+  const gamma2 = gamma * gamma;
+  
+  const Tmax = (2 * 0.511 * beta2 * gamma2) / 
+    (1 + 2 * gamma * 0.511 / m0 + Math.pow(0.511 / m0, 2));
+  
+  const dEdx = 0.307075 * z * z * Z / beta2 * 
+    (0.5 * Math.log(2 * 0.511 * beta2 * gamma2 * Tmax / (I * I)) - beta2);
+  
+  return Math.max(0.01, dEdx);
+}
+
+function calculateCSDARange(
+  particleType: ParticleType,
+  initialEnergy: number,
+  material: string
+): number {
+  let energy = initialEnergy;
+  let range = 0;
+  const step = 0.01;
+  
+  while (energy > 0.1 && range < 1000) {
+    const dEdx = betheBlochStoppingPower(particleType, energy, material);
+    if (dEdx <= 0) break;
+    const dx = step / dEdx;
+    range += dx;
+    energy -= step;
+  }
+  
+  return range;
+}
+
+function sampleParticleEnergy(
+  energySpectrum: { min: number; max: number; unit: string }[]
+): number {
+  if (!energySpectrum || energySpectrum.length === 0) {
+    return 100;
+  }
+  
+  const spectrum = energySpectrum[0];
+  const min = spectrum.min || 10;
+  const max = spectrum.max || 200;
+  
+  const u = Math.random();
+  return min + (max - min) * Math.pow(u, 0.5);
+}
+
+function gaussianRandom(mean: number, std: number): number {
+  const u1 = Math.random();
+  const u2 = Math.random();
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  return mean + z * std;
+}
 
 export function generateMockDeviceLayers(taskId: string): DeviceLayer[] {
   const materials = ['Silicon', 'Silicon Dioxide', 'Aluminum', 'Copper', 'Polysilicon'];
+  const layerNames = ['钝化层', '金属层', '介质层', '有源层', '衬底层'];
   const layers: DeviceLayer[] = [];
 
   for (let i = 0; i < 5; i++) {
     layers.push({
       id: uuidv4(),
-      name: `Layer ${i + 1} - ${materials[i]}`,
+      name: `${layerNames[i]} - ${materials[i]}`,
       material: materials[i],
-      thickness: 0.5 + Math.random() * 2,
+      thickness: [0.5, 1.0, 0.8, 2.0, 300][i],
       orderIndex: i,
       geometry: {
         type: 'box',
         dimensions: {
-          width: 100 + Math.random() * 50,
-          height: 100 + Math.random() * 50,
-          depth: 0.5 + Math.random() * 2
+          width: 120,
+          height: 120,
+          depth: [0.5, 1.0, 0.8, 2.0, 300][i]
         }
       }
     });
@@ -39,18 +150,22 @@ export function generateMockDeviceLayers(taskId: string): DeviceLayer[] {
 
 export function generateMockSensitiveNodes(taskId: string): SensitiveNode[] {
   const nodes: SensitiveNode[] = [];
-  const nodeNames = ['N1 - Inverter Input', 'N2 - SRAM Cell A', 'N3 - Flip-Flop CLK', 'N4 - Sense Amp', 'N5 - Output Buffer'];
+  const nodeNames = ['N1 - 反相器输入', 'N2 - SRAM存储单元A', 'N3 - 触发器时钟', 'N4 - 灵敏放大器', 'N5 - 输出缓冲器'];
+
+  const positions = [
+    { x: 30, y: 30, z: 2.5 },
+    { x: 60, y: 30, z: 2.8 },
+    { x: 30, y: 60, z: 2.2 },
+    { x: 60, y: 60, z: 3.0 },
+    { x: 90, y: 45, z: 2.0 }
+  ];
 
   for (let i = 0; i < 5; i++) {
     nodes.push({
       id: uuidv4(),
       name: nodeNames[i],
-      position: {
-        x: 20 + Math.random() * 60,
-        y: 20 + Math.random() * 60,
-        z: 1 + Math.random() * 3
-      },
-      thresholdCharge: 0.5 + Math.random() * 1.5
+      position: positions[i],
+      thresholdCharge: 0.8 + i * 0.2
     });
   }
 
@@ -58,60 +173,217 @@ export function generateMockSensitiveNodes(taskId: string): SensitiveNode[] {
 }
 
 export function generateMockParticleTracks(count: number = 50): ParticleTrack[] {
-  const tracks: ParticleTrack[] = [];
-  const particleTypes = [ParticleType.PROTON, ParticleType.HEAVY_ION, ParticleType.ALPHA];
+  const params: RadiationParams = {
+    particleType: ParticleType.HEAVY_ION,
+    energySpectrum: [{ min: 10, max: 200, unit: 'MeV' }],
+    flux: 1e6,
+    fluence: 1e10,
+    exposureTime: 3600
+  };
+  const layers = generateMockDeviceLayers('temp');
+  const { tracks } = generateParticleTracks(count, params, layers);
+  return tracks;
+}
 
+export function generateMockEnergyDepositions(count: number = 200): EnergyDeposition[] {
+  const params: RadiationParams = {
+    particleType: ParticleType.HEAVY_ION,
+    energySpectrum: [{ min: 10, max: 200, unit: 'MeV' }],
+    flux: 1e6,
+    fluence: 1e10,
+    exposureTime: 3600
+  };
+  const layers = generateMockDeviceLayers('temp');
+  const { depositions } = generateParticleTracks(Math.ceil(count / 5), params, layers);
+  return depositions.slice(0, count);
+}
+
+export function generateParticleTracks(
+  count: number,
+  radiationParams: RadiationParams,
+  layers: DeviceLayer[]
+): { tracks: ParticleTrack[]; depositions: EnergyDeposition[] } {
+  const tracks: ParticleTrack[] = [];
+  const depositions: EnergyDeposition[] = [];
+  
   for (let i = 0; i < count; i++) {
-    const startX = Math.random() * 100;
-    const startY = Math.random() * 100;
-    const startZ = 10;
+    const particleType = radiationParams.particleType;
+    const initialEnergy = sampleParticleEnergy(radiationParams.energySpectrum);
+    
+    const startX = 10 + Math.random() * 100;
+    const startY = 10 + Math.random() * 100;
+    const startZ = 15;
+    
     const positions = [{ x: startX, y: startY, z: startZ }];
     const energyLoss: number[] = [];
     
     let currentZ = startZ;
     let currentX = startX;
     let currentY = startY;
-    let energy = 50 + Math.random() * 200;
-
-    while (currentZ > 0 && energy > 0) {
-      currentZ -= 0.5 + Math.random() * 1;
-      currentX += (Math.random() - 0.5) * 2;
-      currentY += (Math.random() - 0.5) * 2;
-      const loss = 1 + Math.random() * 5;
-      energy -= loss;
-      positions.push({ x: currentX, y: currentY, z: Math.max(0, currentZ) });
-      energyLoss.push(loss);
+    let energy = initialEnergy;
+    
+    let currentLayerIndex = 0;
+    let cumulativeThickness = 0;
+    
+    while (currentZ > 0 && energy > 0.5) {
+      let currentMaterial = 'Silicon';
+      let accumulatedZ = 0;
+      
+      for (let li = layers.length - 1; li >= 0; li--) {
+        accumulatedZ += layers[li].thickness;
+        if (currentZ <= accumulatedZ) {
+          currentMaterial = layers[li].material;
+          currentLayerIndex = li;
+          break;
+        }
+      }
+      
+      const dEdx = betheBlochStoppingPower(particleType, energy, currentMaterial);
+      const stepSize = 0.2;
+      const energyLossStep = dEdx * stepSize;
+      
+      if (energyLossStep >= energy) {
+        energyLoss.push(energy);
+        energy = 0;
+      } else {
+        energyLoss.push(energyLossStep);
+        energy -= energyLossStep;
+      }
+      
+      const scatteringAngle = gaussianRandom(0, 0.05 * PHYSICAL_CONSTANTS.particleCharge[particleType]);
+      const phi = Math.random() * 2 * Math.PI;
+      
+      currentZ -= stepSize * Math.cos(scatteringAngle);
+      currentX += stepSize * Math.sin(scatteringAngle) * Math.cos(phi);
+      currentY += stepSize * Math.sin(scatteringAngle) * Math.sin(phi);
+      
+      positions.push({ 
+        x: Math.max(0, Math.min(120, currentX)), 
+        y: Math.max(0, Math.min(120, currentY)), 
+        z: Math.max(0, currentZ) 
+      });
+      
+      if (energyLossStep > 0.1) {
+        depositions.push({
+          id: uuidv4(),
+          position: { 
+            x: currentX, 
+            y: currentY, 
+            z: Math.max(0, currentZ) 
+          },
+          energy: energyLossStep,
+          particleId: `particle_${i}`
+        });
+      }
     }
-
+    
     tracks.push({
       id: uuidv4(),
-      particleType: particleTypes[Math.floor(Math.random() * particleTypes.length)],
-      initialEnergy: 50 + Math.random() * 200,
+      particleType,
+      initialEnergy,
       positions,
       energyLoss
     });
   }
-
-  return tracks;
+  
+  return { tracks, depositions };
 }
 
-export function generateMockEnergyDepositions(count: number = 200): EnergyDeposition[] {
-  const depositions: EnergyDeposition[] = [];
-
-  for (let i = 0; i < count; i++) {
-    depositions.push({
-      id: uuidv4(),
-      position: {
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        z: Math.random() * 10
-      },
-      energy: Math.random() * 10,
-      particleId: uuidv4()
-    });
+export function calculateSEUErrorRate(
+  depositions: EnergyDeposition[],
+  sensitiveNodes: SensitiveNode[],
+  flux: number,
+  fluence: number
+): number {
+  const criticalCharge = 0.1;
+  const collectionEfficiency = 0.3;
+  
+  let seuCount = 0;
+  
+  for (const node of sensitiveNodes) {
+    for (const dep of depositions) {
+      const dx = dep.position.x - node.position.x;
+      const dy = dep.position.y - node.position.y;
+      const dz = dep.position.z - node.position.z;
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      
+      const collectionRadius = 1.5;
+      if (distance < collectionRadius) {
+        const collectedCharge = dep.energy * collectionEfficiency * 
+          Math.exp(-distance / collectionRadius);
+        
+        if (collectedCharge > node.thresholdCharge * criticalCharge) {
+          seuCount++;
+          break;
+        }
+      }
+    }
   }
+  
+  const baseErrorRate = (seuCount / Math.max(1, sensitiveNodes.length)) / 
+    Math.max(1, depositions.length) * 1e-6;
+  
+  const fluxFactor = Math.log10(flux + 1) / 6;
+  const fluenceFactor = Math.log10(fluence + 1) / 10;
+  
+  return baseErrorRate * (1 + fluxFactor + fluenceFactor) * 10;
+}
 
-  return depositions;
+export function runMonteCarloSimulation(
+  taskId: string,
+  onProgress?: (progress: number) => void,
+  radiationParams?: RadiationParams,
+  deviceInfo?: DeviceInfo,
+  layers?: DeviceLayer[],
+  sensitiveNodes?: SensitiveNode[]
+): Promise<{
+  tracks: ParticleTrack[];
+  depositions: EnergyDeposition[];
+  errorRate: number;
+}> {
+  return new Promise((resolve) => {
+    const particleCount = Math.floor(
+      (radiationParams?.fluence || 1e10) / 1e8
+    );
+    const actualCount = Math.min(200, Math.max(50, particleCount));
+    
+    const actualLayers = layers || deviceInfo?.layers || generateMockDeviceLayers(taskId);
+    const actualNodes = sensitiveNodes || deviceInfo?.sensitiveNodes || generateMockSensitiveNodes(taskId);
+    const actualRadParams = radiationParams || {
+      particleType: ParticleType.HEAVY_ION,
+      energySpectrum: [{ min: 10, max: 200, unit: 'MeV' }],
+      flux: 1e6,
+      fluence: 1e10,
+      exposureTime: 3600
+    };
+    
+    let progress = 0;
+    const totalSteps = 10;
+    const interval = setInterval(() => {
+      progress += 100 / totalSteps;
+      if (onProgress) onProgress(Math.min(99, progress));
+      
+      if (progress >= 100) {
+        clearInterval(interval);
+        
+        const { tracks, depositions } = generateParticleTracks(
+          actualCount,
+          actualRadParams,
+          actualLayers
+        );
+        
+        const errorRate = calculateSEUErrorRate(
+          depositions,
+          actualNodes,
+          actualRadParams.flux,
+          actualRadParams.fluence
+        );
+        
+        onProgress && onProgress(100);
+        resolve({ tracks, depositions, errorRate });
+      }
+    }, 150);
+  });
 }
 
 export function generateMockAlerts(taskId: string, nodes: SensitiveNode[]): Alert[] {
@@ -123,7 +395,7 @@ export function generateMockAlerts(taskId: string, nodes: SensitiveNode[]): Aler
     '闩锁风险增加，需要立即复核'
   ];
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     const node = nodes[Math.floor(Math.random() * nodes.length)];
     alerts.push({
       id: uuidv4(),
@@ -193,28 +465,5 @@ export function generateMockTasks(count: number = 10): SimulationTask[] {
   }
 
   return tasks;
-}
-
-export function runMonteCarloSimulation(taskId: string, onProgress?: (progress: number) => void): Promise<{
-  tracks: ParticleTrack[];
-  depositions: EnergyDeposition[];
-  errorRate: number;
-}> {
-  return new Promise((resolve) => {
-    let progress = 0;
-    const interval = setInterval(() => {
-      progress += 5;
-      if (onProgress) onProgress(progress);
-      
-      if (progress >= 100) {
-        clearInterval(interval);
-        const tracks = generateMockParticleTracks(100);
-        const depositions = generateMockEnergyDepositions(500);
-        const errorRate = 0.002 + Math.random() * 0.008;
-        
-        resolve({ tracks, depositions, errorRate });
-      }
-    }, 200);
-  });
 }
 

@@ -195,31 +195,81 @@ export default function TaskDetail() {
         <div className="p-6">
           {activeTab === 'overview' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div>
-                <h3 className="text-lg font-semibold text-white mb-4">任务描述</h3>
-                <p className="text-gray-300">{task.description || '暂无描述'}</p>
+              <div className="space-y-6">
+                <div className="glass-panel rounded-lg p-4">
+                  <h3 className="text-lg font-semibold text-white mb-3 flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-cyan-400" />
+                    版图文件信息
+                  </h3>
+                  {task.layoutFilePath ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3 p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
+                        <FileText className="w-8 h-8 text-cyan-400" />
+                        <div className="flex-1">
+                          <p className="text-white text-sm font-medium">
+                            {task.layoutFilePath.split('/').pop()}
+                          </p>
+                          <p className="text-gray-400 text-xs">
+                            路径: {task.layoutFilePath}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="text-gray-400">模型校验状态:</span>
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                          task.status === TaskStatus.MODEL_VALIDATION || 
+                          task.status === TaskStatus.TRANSPORT_SIMULATION ||
+                          task.status === TaskStatus.DEPOSITION_ANALYSIS ||
+                          task.status === TaskStatus.ERROR_RATE_EVALUATION ||
+                          task.status === TaskStatus.HARDENING_ITERATION ||
+                          task.status === TaskStatus.COMPLETED
+                            ? 'bg-green-500/20 text-green-400' 
+                            : 'bg-yellow-500/20 text-yellow-400'
+                        }`}>
+                          {task.status === TaskStatus.PENDING_SUBMISSION 
+                            ? '等待上传' 
+                            : task.status === TaskStatus.MODEL_VALIDATION 
+                              ? '校验中' 
+                              : '校验通过'}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-4">
+                      <FileText className="w-10 h-10 text-gray-600 mx-auto mb-2" />
+                      <p className="text-gray-500 text-sm">暂未上传版图文件</p>
+                    </div>
+                  )}
+                </div>
 
-                <h3 className="text-lg font-semibold text-white mt-6 mb-4">辐射环境参数</h3>
-                {task.radiationParams && (
-                  <div className="space-y-3">
-                    <div className="flex justify-between py-2 border-b border-white/10">
-                      <span className="text-gray-400">粒子类型</span>
-                      <span className="text-white">{ParticleTypeLabels[task.radiationParams.particleType]}</span>
+                <div>
+                  <h3 className="text-lg font-semibold text-white mb-4">任务描述</h3>
+                  <p className="text-gray-300">{task.description || '暂无描述'}</p>
+                </div>
+
+                <div>
+                  <h3 className="text-lg font-semibold text-white mb-4">辐射环境参数</h3>
+                  {task.radiationParams && (
+                    <div className="space-y-3">
+                      <div className="flex justify-between py-2 border-b border-white/10">
+                        <span className="text-gray-400">粒子类型</span>
+                        <span className="text-white">{ParticleTypeLabels[task.radiationParams.particleType]}</span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-white/10">
+                        <span className="text-gray-400">能量范围</span>
+                        <span className="text-white">{task.radiationParams.energySpectrum?.[0]?.min || 0} - {task.radiationParams.energySpectrum?.[0]?.max || 0} MeV</span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-white/10">
+                        <span className="text-gray-400">粒子通量</span>
+                        <span className="text-white">{task.radiationParams.flux?.toExponential(2)} cm⁻²·s⁻¹</span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-white/10">
+                        <span className="text-gray-400">总注量</span>
+                        <span className="text-white">{task.radiationParams.fluence?.toExponential(2)} cm⁻²</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between py-2 border-b border-white/10">
-                      <span className="text-gray-400">能量范围</span>
-                      <span className="text-white">{task.radiationParams.energySpectrum?.[0]?.min || 0} - {task.radiationParams.energySpectrum?.[0]?.max || 0} MeV</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-b border-white/10">
-                      <span className="text-gray-400">粒子通量</span>
-                      <span className="text-white">{task.radiationParams.flux?.toExponential(2)} cm⁻²·s⁻¹</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-b border-white/10">
-                      <span className="text-gray-400">总注量</span>
-                      <span className="text-white">{task.radiationParams.fluence?.toExponential(2)} cm⁻²</span>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               <div>

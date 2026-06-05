@@ -5,12 +5,24 @@ import { Upload, ArrowLeft, Save, Play, Info } from 'lucide-react';
 import { api } from '../../services/api';
 import { ParticleType, ParticleTypeLabels } from '../../../shared';
 
+const DEVICE_TYPES = [
+  'CMOS-Inverter',
+  'SRAM-6T',
+  'Flip-Flop-D',
+  'Op-Amp',
+  'ADC-12bit',
+  'DAC-12bit',
+  'PLL-Analog',
+  'Transceiver'
+];
+
 export default function CreateTask() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     targetErrorRate: 0.001,
+    deviceType: 'CMOS-Inverter',
     particleType: ParticleType.PROTON,
     energyMin: 1,
     energyMax: 100,
@@ -36,6 +48,7 @@ export default function CreateTask() {
         name: formData.name,
         description: formData.description,
         targetErrorRate: formData.targetErrorRate,
+        deviceType: formData.deviceType,
         radiationParams: {
           particleType: formData.particleType,
           energySpectrum: [{
@@ -130,6 +143,23 @@ export default function CreateTask() {
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/50 transition-all resize-none"
                 placeholder="描述器件类型、工艺节点、测试目标等信息..."
               />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                器件类型
+              </label>
+              <select
+                value={formData.deviceType}
+                onChange={(e) => setFormData({ ...formData, deviceType: e.target.value })}
+                className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/50 transition-all"
+              >
+                {DEVICE_TYPES.map(type => (
+                  <option key={type} value={type} className="bg-gray-900">
+                    {type}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

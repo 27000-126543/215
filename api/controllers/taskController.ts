@@ -164,7 +164,7 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
 
 export const createTask = async (req: AuthRequest, res: Response) => {
   try {
-    const { name, description, targetErrorRate, radiationParams }: CreateTaskRequest = req.body;
+    const { name, description, targetErrorRate, radiationParams, deviceType }: CreateTaskRequest & { deviceType?: string } = req.body;
     const userId = req.user?.id;
 
     if (!userId) {
@@ -174,13 +174,41 @@ export const createTask = async (req: AuthRequest, res: Response) => {
       });
     }
 
+    const actualDeviceType = deviceType || 'CMOS-Inverter';
+
+    const recentTasks = await prisma.task.findMany({
+      where: {
+        deviceInfo: {
+          contains: actualDeviceType
+        },
+        status: {
+          in: [TaskStatus.COMPLETED, TaskStatus.ERROR_RATE_EVALUATION, TaskStatus.HARDENING_ITERATION]
+        }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5
+    });
+
+    const exceededCount = recentTasks.filter(t => 
+      t.currentErrorRate !== null && 
+      t.targetErrorRate !== null &&
+      t.currentErrorRate > t.targetErrorRate * 1.5
+    ).length;
+
+    if (exceededCount >= 3) {
+      return res.status(403).json({
+        success: false,
+        error: `器件类型 ${actualDeviceType} 已被暂停：连续 ${exceededCount} 次错误率超出目标值50%，请联系首席科学家评估`
+      });
+    }
+
     const taskId = uuidv4();
     const layers = generateMockDeviceLayers(taskId);
     const nodes = generateMockSensitiveNodes(taskId);
 
     const deviceInfo = {
       name: name,
-      type: 'CMOS',
+      type: actualDeviceType,
       technologyNode: 65,
       layers,
       sensitiveNodes: nodes

@@ -54,9 +54,30 @@ export const startSimulation = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    runMonteCarloSimulation(id, async (progress) => {
-      console.log(`Simulation progress: ${progress}%`);
-    }).then(async (result) => {
+    const taskData = await prisma.task.findUnique({
+      where: { id },
+      include: { deviceLayers: true, sensitiveNodes: true }
+    });
+    
+    const radParams = taskData?.radiationParams ? 
+      (typeof taskData.radiationParams === 'string' ? JSON.parse(taskData.radiationParams) : taskData.radiationParams) 
+      : undefined;
+    
+    runMonteCarloSimulation(
+      id, 
+      (progress) => {
+        console.log(`Simulation progress: ${progress}%`);
+      },
+      radParams,
+      undefined,
+      taskData?.deviceLayers as any,
+      taskData?.sensitiveNodes?.map((n: any) => ({
+        id: n.id,
+        name: n.name,
+        position: { x: n.positionX, y: n.positionY, z: n.positionZ },
+        thresholdCharge: n.thresholdCharge
+      }))
+    ).then(async (result) => {
       const { tracks, depositions, errorRate } = result;
 
       for (const track of tracks) {
